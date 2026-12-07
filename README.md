@@ -1,6 +1,6 @@
 # ARTEX lab (k3s + Cilium)
 
-ARTEX + targets (DVWA, Juice Shop) in an isolated `artexlab` namespace. Isolation is enforced by
+ARTEX plus targets (DVWA, Juice Shop) in an isolated `artexlab` namespace. Isolation is enforced by
 Cilium (CiliumNetworkPolicy), not by the application.
 
 ## Requirements
@@ -13,16 +13,14 @@ Cilium (CiliumNetworkPolicy), not by the application.
   cilium install --version 1.20.5 --set=ipam.operator.clusterPoolIPv4PodCIDRList="10.42.0.0/16"
   cilium status
   ```
-- Disk space: k3s stops scheduling pods when free space is low (DiskPressure).
-  Here `/var/lib/rancher` is the SSD (sdb, ext4, mounted via fstab).
-- ARTEX image built with Docker (`artex:local`, from `../artex-review/repo`).
-- Ollama on the host, port 11434 (ARTEX's LLM).
+- Disk space: k3s stops scheduling pods when free space on the `/var/lib/rancher` filesystem is low
+  (DiskPressure). A dedicated disk or partition for it is recommended.
+- ARTEX image built with Docker (`artex:local`).
+- An Ollama endpoint reachable from the host on port 11434 (the LLM used by ARTEX).
 
 ## Running
 
 ```
-cd ~/Git/artex-lab/lab
-
 # load the ARTEX image into k3s (k3s does not use Docker's images)
 docker save artex:local | sudo /usr/local/bin/k3s ctr images import -
 
@@ -38,13 +36,14 @@ Through the ingress (Traefik bundled with k3s), in the browser:
 | URL | Service |
 |---|---|
 | http://artex.localhost | ARTEX (UI) |
-| http://mcp.artex.localhost | ARTEX (MCP, 8788) |
+| http://proxy.artex.localhost | ARTEX recording proxy (8788) |
 | http://dvwa.localhost | DVWA |
 | http://juice.localhost | Juice Shop |
 
-Warning: k3s's Traefik listens on port 80 on all interfaces, so the local network can reach it too.
+Note: k3s's Traefik listens on port 80 on all interfaces, so other hosts on the local network can
+reach it too. Bind it to 127.0.0.1 if that is not wanted.
 
-Without the ingress: `kubectl port-forward -n artexlab svc/artex 8787:8787` → http://localhost:8787
+Without the ingress: `kubectl port-forward -n artexlab svc/artex 8787:8787` then http://localhost:8787
 
 Shell inside a pod: `kubectl exec -it -n artexlab deploy/artex -- sh`
 
@@ -57,7 +56,7 @@ Bucket `sources` holds the targets' source code for white-box testing (`juicesho
 kubectl logs -n artexlab deploy/artex | grep 'Setup token'
 ```
 Open http://artex.localhost/setup with that token and create the admin. Then configure the LLM in
-the UI (Ollama: base URL pointing to the host on port 11434).
+the UI (for Ollama, a base URL pointing to the host on port 11434).
 
 ## Network rules (k8s/policies/)
 
@@ -71,7 +70,7 @@ the UI (Ollama: base URL pointing to the host on port 11434).
 
 Exception: the host itself (kubelet, `kubectl exec`/`port-forward`) can always reach the pods.
 
-To allow an external URL for a pod: see the 2 commented blocks in `k8s/policies/artex.yaml`.
+To allow an external URL for a pod: see the two commented blocks in `k8s/policies/artex.yaml`.
 
 ## Verifying isolation
 
@@ -91,11 +90,11 @@ kubectl -n kube-system exec ds/cilium -- cilium-dbg monitor --type drop
 kubectl get cnp -n artexlab
 ```
 
-## Known issues
+## Troubleshooting
 
 - Pods Pending/Evicted: disk full (DiskPressure). Check `df -h /var/lib/rancher`.
 - `ErrImageNeverPull` on artex: the image was not imported into k3s.
 - ARTEX exits with "agent isolation self-test failed": volume permissions (the `perms` initContainer fixes it).
 - "lookup postgres ... server misbehaving": DNS blocked by the policy. In Cilium, `*` does not cross a dot.
-- S3 crashing with `s3.port`: needs `enableServiceLinks: false`.
+- S3 crashing on `s3.port`: needs `enableServiceLinks: false`.
 - Clean up dead pods: `kubectl delete pods -n artexlab --field-selector=status.phase!=Running`
