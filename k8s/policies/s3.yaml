@@ -1,0 +1,9 @@
+# S3: no egress. Ingress from ARTEX only.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: s3, namespace: artexlab }
+spec:
+  endpointSelector: { matchLabels: { app: s3 } }
+  ingress:
+    - fromEndpoints: [{ matchLabels: { app: artex } }]
+      toPorts: [{ ports: [{ port: "8333", protocol: TCP }] }]

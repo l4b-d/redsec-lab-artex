@@ -1,0 +1,72 @@
+# Image: import it from Docker into k3s first (it is never pulled):
+#   docker save artex:local | sudo /usr/local/bin/k3s ctr images import -
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: artex-data, namespace: artexlab }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 5Gi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: artex-keys, namespace: artexlab }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 64Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: artex, namespace: artexlab }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: artex } }
+  template:
+    metadata: { labels: { app: artex } }
+    spec:
+      # local-path creates volumes as 0777 and ARTEX refuses to start (isolation self-test).
+      # Restore the image's modes: /app/data 0755 and /app/keys 0700, owned by root.
+      initContainers:
+        - name: perms
+          image: artex:local
+          imagePullPolicy: Never
+          command: ["sh", "-c", "chown 0:0 /app/data /app/keys && chmod 0755 /app/data && chmod 0700 /app/keys"]
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+            - { name: keys, mountPath: /app/keys }
+      containers:
+        - name: artex
+          image: artex:local
+          imagePullPolicy: Never
+          securityContext: { allowPrivilegeEscalation: false }
+          env:
+            - { name: ARTEX_PG_HOST, value: postgres }
+            - { name: ARTEX_PG_PORT, value: "5432" }
+            - { name: ARTEX_PG_USER, value: artex }
+            - { name: ARTEX_PG_PASSWORD, value: artex }
+            - { name: ARTEX_PG_DBNAME, value: artex }
+            - { name: ARTEX_PG_SSLMODE, value: disable }
+            - { name: ARTEX_JWT_KEY_DIR, value: /app/keys }
+            - { name: ARTEX_UPDATE_CHECK, value: "" }
+            # Ollama is on the host (a private LAN IP); ARTEX blocks private LLM endpoints
+            # by default (SSRF guard). Allowlist it with the exact host:port.
+            - { name: ARTEX_LLM_PRIVATE_ENDPOINTS, value: "192.168.0.6:11434" }
+          ports: [{ containerPort: 8787 }, { containerPort: 8788 }]
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+            - { name: keys, mountPath: /app/keys }
+            # White-box: target source code, read-only (host dir filled from the S3 `sources` bucket).
+            - { name: whitebox, mountPath: /srv/whitebox, readOnly: true }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: artex-data } }
+        - { name: keys, persistentVolumeClaim: { claimName: artex-keys } }
+        - { name: whitebox, hostPath: { path: /home/diogo/whitebox-staging, type: Directory } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: artex, namespace: artexlab }
+spec:
+  selector: { app: artex }
+  ports:
+    - { name: ui, port: 8787 }
+    - { name: mcp, port: 8788 }

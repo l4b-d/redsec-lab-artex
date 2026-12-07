@@ -1,0 +1,20 @@
+# Applies to every pod in the namespace: ingress and egress denied by default.
+# The only shared egress is cluster DNS, for in-cluster names only (*.*.svc.cluster.local), so DNS
+# can't become an exfiltration channel. In Cilium, * does not cross a dot.
+# Everything else is allowed per app in the other files of this folder.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: default-deny, namespace: artexlab }
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports: [{ port: "53", protocol: ANY }]
+          rules:
+            dns: [{ matchPattern: "*.*.svc.cluster.local" }]

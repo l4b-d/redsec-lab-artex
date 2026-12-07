@@ -1,0 +1,10 @@
+# Juice Shop allowlist: no egress. Ingress from ARTEX (and the ingress controller) only.
+# To allow an external URL: same 2 commented blocks as in artex.yaml, in an egress section here.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: juiceshop, namespace: artexlab }
+spec:
+  endpointSelector: { matchLabels: { app: juiceshop } }
+  ingress:
+    - fromEndpoints: [{ matchLabels: { app: artex } }]
+    - fromEndpoints: [{ matchLabels: { k8s:io.kubernetes.pod.namespace: kube-system, app.kubernetes.io/name: traefik } }]   # ingress

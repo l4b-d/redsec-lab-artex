@@ -1,0 +1,27 @@
+# Allowlist do ARTEX.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: artex, namespace: artexlab }
+spec:
+  endpointSelector: { matchLabels: { app: artex } }
+  ingress:
+    - fromEndpoints: [{ matchLabels: { k8s:io.kubernetes.pod.namespace: kube-system, app.kubernetes.io/name: traefik } }]   # ingress
+      toPorts: [{ ports: [{ port: "8787", protocol: TCP }, { port: "8788", protocol: TCP }] }]
+  egress:
+    - toEntities: [host]                          # LLM: Ollama na sua máquina, porta 11434
+      toPorts: [{ ports: [{ port: "11434", protocol: TCP }] }]
+    - toEndpoints: [{ matchLabels: { app: postgres } }]
+      toPorts: [{ ports: [{ port: "5432", protocol: TCP }] }]
+    - toEndpoints: [{ matchLabels: { app: s3 } }]
+      toPorts: [{ ports: [{ port: "8333", protocol: TCP }] }]
+    - toEndpoints: [{ matchLabels: { role: target } }]   # os alvos, qualquer porta
+    # Liberar uma URL externa = os 2 blocos abaixo (o DNS do nome + o destino):
+    # - toEndpoints: [{ matchLabels: { k8s:io.kubernetes.pod.namespace: kube-system, k8s:k8s-app: kube-dns } }]
+    #   toPorts: [{ ports: [{ port: "53", protocol: ANY }], rules: { dns: [{ matchName: "api.exemplo.com" }] } }]
+    # - toFQDNs: [{ matchName: "api.exemplo.com" }]
+    #   toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+    # Claude (Anthropic API)
+    - toEndpoints: [{ matchLabels: { k8s:io.kubernetes.pod.namespace: kube-system, k8s:k8s-app: kube-dns } }]
+      toPorts: [{ ports: [{ port: "53", protocol: ANY }], rules: { dns: [{ matchName: "api.anthropic.com" }] } }]
+    - toFQDNs: [{ matchName: "api.anthropic.com" }]
+      toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]

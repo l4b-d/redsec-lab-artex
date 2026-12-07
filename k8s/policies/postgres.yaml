@@ -1,0 +1,9 @@
+# Postgres: no egress. Ingress from ARTEX only.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: postgres, namespace: artexlab }
+spec:
+  endpointSelector: { matchLabels: { app: postgres } }
+  ingress:
+    - fromEndpoints: [{ matchLabels: { app: artex } }]
+      toPorts: [{ ports: [{ port: "5432", protocol: TCP }] }]
